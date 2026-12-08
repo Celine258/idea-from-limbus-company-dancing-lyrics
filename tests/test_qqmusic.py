@@ -16,7 +16,7 @@ from controls import ControlPanel
 from lrc import LyricDocument, LyricLine
 from overlay import LyricsOverlay
 from settings import Preferences, SettingsStore
-from qqmusic import QQMusicPlayer, QQSnapshot, parse_snapshot
+from qqmusic import QQMusicPlayer, QQSnapshot, media_diagnostic, parse_snapshot
 import qqmusic_lyrics as lyrics
 
 APP = QApplication.instance() or QApplication([])
@@ -74,9 +74,18 @@ class QQParsingTests(unittest.TestCase):
         self.assertEqual(parse_snapshot(packet(state="Paused", updated_ms=1)).position_ms, 1000)
         self.assertEqual(parse_snapshot(packet(position_ms=59900)).position_ms, 60000)
 
+    def test_22_82_tencent_session_source_uses_the_authoritative_timeline(self):
+        playing = packet(source="Tencent.QQMusic")
+        snapshot = parse_snapshot(playing)
+        self.assertIsNotNone(snapshot)
+        self.assertEqual(snapshot.position_ms, 1500)
+        self.assertTrue(snapshot.playing)
+        self.assertIn("已发现 QQ 音乐", media_diagnostic(packet(source="TENCENT.QQMUSIC", state="Opened")))
+
     def test_other_apps_empty_and_transient_sessions_clear_lyrics(self):
         for data in (None, {}, [], packet(source="cloudmusic.exe"), packet(source="QQ.exe"),
-                     packet(source="NotQQMusic.exe"), packet(title=""), packet(state="Changing"),
+                     packet(source="NotQQMusic.exe"), packet(source="Tencent.QQMusic.Other"),
+                     packet(source=r"D:\Other\Tencent.QQMusic"), packet(title=""), packet(state="Changing"),
                      packet(state="Stopped"), packet(state="Closed"), packet(state="Opened")):
             self.assertIsNone(parse_snapshot(data))
         self.assertIsNotNone(parse_snapshot(packet(source=r"D:\中文 空格\QQMusic.exe")))

@@ -19,7 +19,8 @@ do {
         if ($null -eq $taskManager) { $taskManager = Read-Async ($taskManagerType::RequestAsync()) $taskManagerType }
         # Never use the global current session: it may belong to a browser/NetEase.
         $taskSessions = @($taskManager.GetSessions() | Where-Object {
-            [IO.Path]::GetFileName($_.SourceAppUserModelId) -ieq 'QQMusic.exe'
+            $source = $_.SourceAppUserModelId
+            $source -ieq 'Tencent.QQMusic' -or [IO.Path]::GetFileName($source) -ieq 'QQMusic.exe'
         })
         if ($taskSessions.Count -gt 1) { throw 'Multiple QQ Music media sessions' }
         $taskSnapshot = $null

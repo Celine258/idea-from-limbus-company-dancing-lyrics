@@ -39,8 +39,15 @@ def _number(value, low, high):
     return value
 
 
+def _is_qqmusic_packet(data):
+    source = data.get("source") if isinstance(data, dict) else None
+    return isinstance(source, str) and (
+        source.lower() == "tencent.qqmusic" or PureWindowsPath(source).name.lower() == "qqmusic.exe"
+    )
+
+
 def parse_snapshot(data):
-    if not isinstance(data, dict) or PureWindowsPath(str(data.get("source", ""))).name.lower() != "qqmusic.exe":
+    if not _is_qqmusic_packet(data):
         return None
     for key in ("title", "artist", "album"):
         if not isinstance(data.get(key), str) or len(data[key]) > 1024 or "\x00" in data[key]:
@@ -70,7 +77,7 @@ def parse_snapshot(data):
 
 
 def media_diagnostic(data):
-    if not isinstance(data, dict) or PureWindowsPath(str(data.get("source", ""))).name.lower() != "qqmusic.exe":
+    if not _is_qqmusic_packet(data):
         return "兼容检测：尚未发现 QQ 音乐媒体会话，请开启系统媒体控制并播放歌曲。"
     if data.get("state") in ("Opened", "Changing"):
         return "兼容检测：已发现 QQ 音乐，等待歌曲与有效进度；请开始播放。"
