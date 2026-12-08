@@ -219,7 +219,8 @@ class ReleaseTests(unittest.TestCase):
         from app_info import APP_VERSION, EFFECT_PREVIEW_TEXT
 
         repository = "https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics"
-        published = json.loads((ROOT / "release/published-windows.json").read_text(encoding="utf-8"))["shared"]
+        release = json.loads((ROOT / "release/published-windows.json").read_text(encoding="utf-8"))
+        published = release["shared"]
         readme = (ROOT / "README.md").read_text(encoding="utf-8-sig")
         self.assertIn(f"{repository}/releases/tag/v{published}", readme)
         # The existing NetEase recording stays pinned to the release that owns it.
@@ -230,7 +231,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f"v{APP_VERSION}", notes.splitlines()[0])
         for player in ("qqmusic", "netease"):
             filename = archive_name(player)
-            public_filename = f"dancing-lyrics-{published}-{player}-windows-x64.zip"
+            public_filename = (release["qqmusic_archive"] if player == "qqmusic"
+                               else f"dancing-lyrics-{published}-{player}-windows-x64.zip")
             self.assertIn(f"{repository}/releases/download/v{published}/{public_filename}", readme)
             self.assertIn(filename, notes)
             provider_guide = (ROOT / f"release/{player}/使用说明.txt").read_text(encoding="utf-8")

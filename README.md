@@ -30,7 +30,7 @@ Windows 请按播放器选择独立压缩包：
 | 使用的播放器 | 下载 | 使用入口 |
 | --- | --- | --- |
 | 酷狗音乐 | [下载酷狗音乐版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-windows-x64.zip) | 开启酷狗桌面歌词，双击“启动酷狗联动.bat” |
-| QQ 音乐 | [下载 QQ 音乐版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-qqmusic-windows-x64.zip) | 打开 QQ 音乐，双击“启动QQ音乐联动.bat” |
+| QQ 音乐 | [下载 QQ 音乐版 ZIP（22.82 联动修复）](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-qqmusic-22.82-hotfix-windows-x64.zip) | 打开 QQ 音乐，双击“启动QQ音乐联动.bat” |
 | 网易云音乐 | [下载网易云音乐版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-netease-windows-x64.zip) | 首次安装联动，之后从网易云播放栏打开 |
 
 各播放器使用不同解压目录，入口与说明各自独立，均内置运行环境。QQ／网易云旧通用包升级时，先退出歌词程序，将旧 `.state` 整个复制到对应新目录；网易云版还需退出网易云并重新安装联动以更新路径。同一时间只运行一个歌词实例。
@@ -71,6 +71,8 @@ Mac：解压后将 `都市回响.app` 拖到“应用程序”，首次运行包
 [观看 30 秒无音乐演示](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.6.0-beta.2/dancing-lyrics-demo-30s.mp4)
 
 **使用 QQ 音乐**（新版支持自动启动）：
+
+**更新到 QQ 音乐 22.82 后显示未连接**，请使用上表的修复包。先退出旧版都市回响，完整解压新版；想沿用字体、预设及设置，可以复制旧目录的 `.state`。修复包的界面版本仍显示 `0.8.0`，下载文件名含 `22.82-hotfix`。
 
 1. 下载 **QQ 音乐版 ZIP**，完整解压到长期保留且可写的目录；保留 EXE 旁的整个 `_internal` 文件夹。
 2. 打开 QQ 音乐播放歌曲，首次双击 **启动QQ音乐联动.bat**。确认“已连接 QQ 音乐”和“歌词已同步”；暂停时动画也会冻结。
@@ -126,7 +128,7 @@ QQ 音乐沿用系统媒体与本地缓存检测，不设客户端版本白名�
 
 详细流程见 [使用说明](release/使用说明.txt)。自有源码采用 [MIT](LICENSE)，运行组件保留 [第三方许可](THIRD_PARTY_NOTICES.md)。
 
-QQ 音乐：本机已验证 **22.52／22.75**，下载同一份 **QQ 音乐版 ZIP** 即可，无需选择客户端版本。22.75 沿用系统媒体会话和本地 QRC 缓存接入；支持真实字词时间与可用中文译文，缓存未命中时回退整句 LRC。字体、主题、动画与预设沿用，其他客户端版本仍待验证。详见 [QQ 音乐使用说明](QQMUSIC.md)。QQ 与网易云请选择对应入口，同一时间只运行一个歌词实例。
+QQ 音乐原包实测 **22.52／22.75**。上表的修复包保留原有识别方式，并在本机通过 **22.82** 的连接、进度和缓存歌词实测，无需选择客户端版本。读取系统媒体会话和本地 QRC 缓存，支持真实字词时间与可用中文译文，缓存未命中时回退整句 LRC。详见 [QQ 音乐使用说明](QQMUSIC.md)。QQ 与网易云请选择对应入口，同一时间只运行一个歌词实例。
 
 ![QQ 音乐联动实机窗口](docs/images/qqmusic-panel.png)
 

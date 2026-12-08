@@ -11,6 +11,20 @@ class StableReleaseTests(unittest.TestCase):
     def record(self):
         return json.loads((ROOT/'docs/research/stable-release-20261117.json').read_text(encoding='utf-8'))
 
+    def test_qq_22_82_public_hotfix_download_is_promoted_in_guides_and_notes(self):
+        downloads = ('https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics'
+                     '/releases/download/v0.8.0/')
+        manifest = json.loads((ROOT / 'release/published-windows.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['qqmusic_archive'], 'dancing-lyrics-0.8.0-qqmusic-22.82-hotfix-windows-x64.zip')
+        hotfix = downloads + manifest['qqmusic_archive']
+        for path in ('README.md', 'QQMUSIC.md', 'release/stable-release-notes.md'):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text(encoding='utf-8')
+                self.assertIn(f']({hotfix})', text)
+        notes = (ROOT / 'release/stable-release-notes.md').read_text(encoding='utf-8')
+        self.assertIn(f']({hotfix}.sha256)', notes)
+        self.assertIn('8b4c4f0', notes)
+
     def test_stable_latest_release_and_all_six_public_assets_match_runtime(self):
         record=self.record();publication=record['published']
         self.assertTrue(record['passed'] and record['same_engine'] and record['accepted_behavior_unchanged'])
