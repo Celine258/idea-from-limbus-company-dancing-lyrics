@@ -29,9 +29,11 @@ Windows 请按播放器选择独立压缩包：
 
 | 使用的播放器 | 下载 | 使用入口 |
 | --- | --- | --- |
-| 酷狗音乐 | [下载酷狗音乐版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-windows-x64.zip) | 开启酷狗桌面歌词，双击“启动酷狗联动.bat” |
+| 酷狗音乐 | [酷狗正式版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-windows-x64.zip) · [酷狗歌词兼容测试包 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-metadata-test-windows-x64.zip) | 开启酷狗桌面歌词，双击“启动酷狗联动.bat” |
 | QQ 音乐 | [下载 QQ 音乐版 ZIP（22.82 联动修复）](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-qqmusic-22.82-hotfix-windows-x64.zip) | 打开 QQ 音乐，双击“启动QQ音乐联动.bat” |
 | 网易云音乐 | [下载网易云音乐版 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-netease-windows-x64.zip) | 首次安装联动，之后从网易云播放栏打开 |
+
+遇到酷狗部分歌曲无歌词或最小化后歌词停止，可用上表的「酷狗歌词兼容测试包」复测。 [测试曲目与步骤](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/tag/v0.8.0)
 
 各播放器使用不同解压目录，入口与说明各自独立，均内置运行环境。QQ／网易云旧通用包升级时，先退出歌词程序，将旧 `.state` 整个复制到对应新目录；网易云版还需退出网易云并重新安装联动以更新路径。同一时间只运行一个歌词实例。
 

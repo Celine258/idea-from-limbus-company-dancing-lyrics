@@ -34,6 +34,11 @@ class StableReleaseTests(unittest.TestCase):
         self.assertIn(f'{asset}.sha256)', test)
         for item in ('vintage vuitton (Explicit)', '結び', '又三郎', '最小化酷狗主窗口', '等待实曲反馈', '4ca5c37'):
             self.assertIn(item, test)
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        kugou_download = next(line for line in readme.splitlines() if line.startswith('| 酷狗音乐 |'))
+        self.assertIn('/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-windows-x64.zip)', kugou_download)
+        self.assertIn('[酷狗歌词兼容测试包 ZIP](', kugou_download)
+        self.assertIn(f'{asset})', kugou_download)
 
     def test_stable_latest_release_and_all_six_public_assets_match_runtime(self):
         record=self.record();publication=record['published']
