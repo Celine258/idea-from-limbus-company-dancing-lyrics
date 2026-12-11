@@ -10,6 +10,16 @@
 - 开启 QQ 音乐系统媒体控制并播放歌曲，运行“启动QQ音乐联动.bat”。 [QQ 音乐版 ZIP（22.82 修复）](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-qqmusic-22.82-hotfix-windows-x64.zip) · [SHA-256](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-qqmusic-22.82-hotfix-windows-x64.zip.sha256)
 - [酷狗音乐版](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-windows-x64.zip)：开启酷狗桌面歌词，运行“启动酷狗联动.bat”。
 
+### 2026-12-11 酷狗歌词兼容测试包
+
+用于复测部分歌曲无歌词、最小化后歌词停止的问题。压缩包文件名含 `kugou-metadata-test`，应用内仍显示 `0.8.0`。 [下载酷狗修复测试包 ZIP](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-metadata-test-windows-x64.zip) · [SHA-256](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/releases/download/v0.8.0/dancing-lyrics-0.8.0-kugou-metadata-test-windows-x64.zip.sha256)
+
+1. 从托盘退出旧版都市回响，完整解压测试包，双击“启动酷狗联动.bat”。在酷狗里保持自带桌面歌词开启。
+2. 依次播放《vintage vuitton (Explicit)》（earfzilla）、《結び》（Ayumu Imazu）、《又三郎》（ヨルシカ / Yorushika），确认展开窗口时有歌词。
+3. 每首歌继续播放时最小化酷狗主窗口，等歌词切换几句，确认文字和进度继续更新。若失败，请提供酷狗版本号、歌名和都市回响「当前音乐」的提示，并注明当时是展开、最小化还是隐藏到托盘。
+
+本机酷狗 20.1.51.27967 已用此成品验证《結び》的 47 行歌词和 460 个逐字时间标记，最小化启动、播放中最小化及隐藏到托盘时均持续同步。另两首已覆盖模拟数据，等待实曲反馈。 [修复源码](https://github.com/Celine258/idea-from-limbus-company-dancing-lyrics/commit/4ca5c3705c3a1e3474c7622b112abda4e473f600)
+
 “歌词效果 → 律动与同步”开启“新句出现后保留旧句”后，可将“同时显示上限”选择为 **2／3／4 组**，默认 4 组。达到上限前最旧组完成退场，双语算一组；显示时长与组数自动保存，切换预设不会重置。实际数量仍受显示时长和可用空间影响。
 
 支持“暂停播放时隐藏歌词”，默认关闭；开启后暂停隐藏，继续播放按当前进度显示。保留白芯发光、卡门的声音、自定义渐变、乱码退场、字体导入、多屏选择、纯音乐隐藏及三种主题。
