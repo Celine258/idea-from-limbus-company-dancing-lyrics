@@ -12,6 +12,7 @@ import re
 import struct
 import time
 import unicodedata
+from types import SimpleNamespace
 from kugou_identity import titles_match, track_artists_match
 
 
@@ -82,6 +83,7 @@ class Layout:
     length: int
     duration: int
     lyric_hash: int | None = None
+    lines: int | None = None
 
 
 class NativeUnavailable(ValueError):
@@ -140,6 +142,20 @@ def discover_layouts(path, base, read=None):
                   for name in ("title", "artist", "album", "length", "duration")}
         hashes = [rva for name, rva in exports.items() if name.startswith("?GetHash@LyricText@")]
         fields["lyric_hash"] = member_getter(code(hashes[0]), "address") if len(hashes) == 1 else None
+        try:
+            lines_rva = exported("?GetLinesText@LyricText@")
+            count_rva = exported("?GetLinesCount@LyricText@")
+            lines_code, count = code(lines_rva, 24), code(count_rva, 19)
+            if read is not None and (read(base + lines_rva, 24) != lines_code or read(base + count_rva, 19) != count):
+                raise ValueError("Running lyric timing layout differs")
+            lines = member_getter(lines_code, "address")
+            if (count[:3] == b"\x48\x8b\x81" and count[7:10] == b"\x48\x2b\x81"
+                    and count[14:] == b"\x48\xc1\xf8\x05\xc3"
+                    and struct.unpack_from("<I", count, 3)[0] == lines + 8
+                    and struct.unpack_from("<I", count, 10)[0] == lines):
+                fields["lines"] = lines
+        except (ValueError, OSError):
+            pass  # The existing tagged-document checks do not require line timings.
         # Find complete integer field getters in executable sections, then find
         # their vtable references. Highlight must independently be a float getter.
         getters = {}
@@ -272,6 +288,38 @@ class ReadOnlyProcess:
             self.handle = None
 
 
+def _validated_timings(rows):
+    rows = tuple(rows)
+    if (not 5 <= len(rows) <= 5000 or rows[-1][0] - rows[0][0] < 10000
+            or any(not 0 <= start <= start + duration <= LIMIT_MS for start, duration in rows)
+            or any(first[0] > second[0] for first, second in zip(rows, rows[1:]))):
+        raise ValueError("Insufficient lyric timing identity")
+    return rows
+
+
+def _read_timings(memory, document, offset):
+    if offset is None:
+        raise ValueError("Lyric timing layout unavailable")
+    vector = memory.read(document + offset, 24)
+    if len(vector) != 24:
+        raise ValueError("Missing lyric lines")
+    begin, end, capacity = struct.unpack("<QQQ", vector)
+    size = end - begin
+    if not 65536 <= begin <= end <= capacity < 0x7fffffffffff or size % 32 or not 5 <= size // 32 <= 5000:
+        raise ValueError("Invalid lyric line layout")
+    raw = memory.read(begin, size)
+    if len(raw) != size or memory.read(document + offset, 24) != vector:
+        raise ValueError("Lyric lines changed while reading")
+    return _validated_timings(struct.unpack_from("<ii", raw, index) for index in range(0, size, 32))
+
+
+def _cached_artist(media, lyric_hash, timings, directories):
+    from kugou_lyrics import local_lyrics
+    snapshot = SimpleNamespace(title=media["title"], artist=media["artist"], lyric_hash=lyric_hash)
+    result = local_lyrics(snapshot, directories=directories, required_timings=timings)
+    return (media["artist"] or result.artist) if result else None
+
+
 def read_object(memory, obj, layout):
     if memory.pointer(obj) != layout.vtable:
         raise ValueError("Lyric object was replaced")
@@ -284,7 +332,7 @@ def read_object(memory, obj, layout):
         return struct.unpack("<i", raw)[0]
     duration = max(integer(lyric + layout.duration), integer(lyric + layout.length))
     position = integer(obj + layout.position)
-    if not fields["title"].strip() or not 0 < duration <= LIMIT_MS or not 0 <= position <= LIMIT_MS:
+    if not 0 < duration <= LIMIT_MS or not 0 <= position <= LIMIT_MS:
         raise ValueError("Invalid lyric timeline")
     if memory.pointer(obj) != layout.vtable or memory.pointer(obj + layout.lyric) != lyric:
         raise ValueError("Lyric document changed while reading")
@@ -295,7 +343,7 @@ def read_object(memory, obj, layout):
 
 
 class NativeLyricsReader:
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, *, directories=None):
         self.clock = clock
         self.process = None
         self.objects = []
@@ -303,6 +351,8 @@ class NativeLyricsReader:
         self.previous = {}
         self.status = "waiting"
         self.module_version = ""
+        self._directories = directories
+        self._timing_cache = {}
 
     def close(self):
         if self.process:
@@ -310,6 +360,28 @@ class NativeLyricsReader:
         self.process = None
         self.objects = []
         self.previous.clear()
+        self._timing_cache.clear()
+
+    def _verified_cache_artist(self, obj, layout, row, media, now):
+        document = row["document"]
+        try:
+            timings = _read_timings(self.process, document, getattr(layout, "lines", None))
+        except (OSError, ValueError, struct.error):
+            return None
+        lyric_hash = row.get("lyric_hash", "")
+        identity = (media["title"], media["artist"], media.get("album", ""), lyric_hash, timings)
+        cached = self._timing_cache.get(identity)
+        if cached is None or now >= cached[1]:
+            try:
+                artist = _cached_artist(media, lyric_hash, timings, self._directories)
+            except (OSError, ValueError):
+                artist = None
+            if len(self._timing_cache) >= 16:
+                self._timing_cache.pop(next(iter(self._timing_cache)))
+            cached = self._timing_cache[identity] = (artist, now + (10 if artist else 1))
+        if self.process.pointer(obj + layout.lyric) == document:
+            return cached[0]
+        raise ValueError("Lyric document changed while checking the cache")
 
     def read(self, pid, media=None):
         now = self.clock()
@@ -337,13 +409,25 @@ class NativeLyricsReader:
             self.objects = self.process.objects(self.layouts)
             self.retry_at = self.clock() + 5
         rows = []
+        identity_unverified = False
         for obj, layout in self.objects:
             try:
                 row = read_object(self.process, obj, layout)
-                if media and (not titles_match(row["title"], media["title"]) or
-                              media["artist"] and not track_artists_match(
-                                  row["artist"], media["artist"], row["title"], media["title"])):
-                    continue
+                same_title = bool(media and titles_match(row["title"], media["title"]))
+                mismatched = bool(media and (not same_title or
+                                  media["artist"] and not track_artists_match(
+                                      row["artist"], media["artist"], row["title"], media["title"])))
+                needs_proof = not row["title"].strip() or mismatched
+                missing_artist = same_title and not (media["artist"].strip() or row["artist"].strip())
+                if needs_proof or missing_artist:
+                    identity_unverified = True
+                    if not media or not media["title"].strip() or (not media["artist"].strip() and not same_title):
+                        continue
+                    artist = self._verified_cache_artist(obj, layout, row, media, now)
+                    if not artist and needs_proof:
+                        continue
+                    if artist:
+                        row.update(title=media["title"], artist=artist)
                 key = obj, row["document"]
                 previous = self.previous.get(key)
                 changed_at = now if previous is None or previous[0] != row["position_ms"] else previous[1]
@@ -361,7 +445,7 @@ class NativeLyricsReader:
             except (ValueError, UnicodeError, struct.error):
                 continue
         if not rows:
-            self.status = "no_matching_lyric_object"
+            self.status = "identity_unverified" if identity_unverified else "no_matching_lyric_object"
             if now >= self.retry_at:
                 self.objects = self.process.objects(self.layouts)
                 self.retry_at = self.clock() + 5
@@ -382,6 +466,6 @@ class NativeLyricsReader:
         result["lyric_hash"] = selected.get("lyric_hash", "")
         if media:
             for key in ("title", "artist", "album"):
-                result[key] = media[key]
+                result[key] = media[key] or result[key]
         result.update(source="kugou", rate=media.get("rate", 1.0) if media else 1.0, mode="native")
         return result

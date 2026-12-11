@@ -24,6 +24,33 @@ class KugouMatchingDiagnosticsTests(unittest.TestCase):
             (Path(folder) / ("a" * 32 + ".krc")).write_bytes(krc())
             self.assertIsNone(local_lyrics(song(), [folder]))
 
+    def test_expanded_cache_matches_only_embedded_identity_or_native_hash(self):
+        fingerprint = "a" * 32
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Singer、Guest - Example.krc"
+            path.write_bytes(krc("[ti:Example]\n[ar:Singer]\n[1000,2000]Correct"))
+            self.assertEqual(local_lyrics(song(), [folder]).document.lines[0].text, "Correct")
+            for record in ("[ti:Example]\n[ar:Different]", "[ti:Example (Live)]\n[ar:Singer]", "[ti:Example]"):
+                path.write_bytes(krc(record + "\n[1000,2000]Wrong"))
+                self.assertIsNone(local_lyrics(song(), [folder]))
+            path.unlink()
+            renamed = Path(folder) / "independent name.krc"
+            renamed.write_bytes(krc(f"[hash:{fingerprint}]\n[1000,2000]Matched"))
+            self.assertIsNone(local_lyrics(song(), [folder]))
+            result = local_lyrics(replace(song(), lyric_hash=fingerprint), [folder])
+            self.assertEqual(result.document.lines[0].text, "Matched")
+
+    def test_timed_cache_rejects_artist_ambiguity_when_system_artist_is_missing(self):
+        timings = ((1000, 1000), (4000, 1500), (6500, 1400), (9200, 1200), (13000, 600))
+        text = "[ti:Example]\n[ar:{}]\n" + "\n".join(f"[{start},{end}]Example" for start, end in timings)
+        with tempfile.TemporaryDirectory() as folder:
+            first = Path(folder) / "First - Example.krc"
+            first.write_bytes(krc(text.format("First")))
+            snapshot = replace(song(), artist="")
+            self.assertEqual(local_lyrics(snapshot, [folder], required_timings=timings).artist, "First")
+            (Path(folder) / "Second - Example.krc").write_bytes(krc(text.format("Second")))
+            self.assertIsNone(local_lyrics(snapshot, [folder], required_timings=timings))
+
     def test_empty_results_and_each_rejection_have_specific_diagnostics(self):
         good = dict(song="Example", singer="Singer", duration=6000, id="12", accesskey="a"*32)
         for candidates, reason in (([], "empty"), (None, "invalid"),

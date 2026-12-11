@@ -3,6 +3,7 @@ import asyncio
 import json
 from pathlib import Path
 import struct
+import tempfile
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -11,6 +12,7 @@ from kugou_native import (Layout, NativeLyricsReader, discover_layouts, dispatch
                           read_msvc_string, read_object)
 from kugou_reader import sample_channels
 from kugou_windows import CommandPipe, NativeVisibility, PROPERTY
+from test_kugou import krc
 
 
 def getter(offset, prefix=b"\x8b\x81"):
@@ -123,6 +125,52 @@ class NativeTests(unittest.TestCase):
         memory.put(obj, struct.pack("<Q", 0))
         with self.assertRaises(ValueError):read_object(memory, obj, layout)
 
+    def test_complete_cached_timing_keeps_native_progress_for_metadata_mismatch(self):
+        rows = ((1000, 800), (3500, 1100), (6500, 1400), (8700, 900), (13000, 2100))
+        memory = BufferMemory()
+        memory.pid = 42
+        obj, document, data = 0x10000, 0x20000, 0x30000
+        layout = Layout(1, 0xC0, 0x78, 0x60, 0x40, 0xC0, 0x128, 0x100, lines=0x180)
+        memory.put(obj + layout.lyric, struct.pack("<Q", document))
+        memory.put(document + layout.lines, struct.pack("<QQQ", data, data + 160, data + 160))
+        memory.put(data, b"".join(struct.pack("<ii", *row).ljust(32, b"\0") for row in rows))
+        for title, artist, native_title, native_artist in (
+                ("vintage vuitton (Explicit)", "earfzilla", "vintage vuitton", "earfzilla"),
+                ("結び", "Ayumu Imazu", "結び", "今津步"),
+                ("又三郎", "ヨルシカ (Yorushika)", "", "")):
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as directory:
+                cache = Path(directory) / f"{artist}、Guest - {title}.krc"
+                text = f"[ti:{title}]\n[ar:{artist}]\n" + "\n".join(
+                    f"[{start},{duration}]Test" for start, duration in rows)
+                cache.write_bytes(krc(text))
+                tick = [10.0]
+                reader = NativeLyricsReader(lambda: tick[0], directories=[directory])
+                reader.process, reader.objects, reader.retry_at = memory, [(obj, layout)], 60
+                row = dict(title=native_title, artist=native_artist, album="", document=document,
+                           duration_ms=15000, position_ms=1000)
+                media = dict(title=title, artist=artist, album="", playing=True)
+                with patch("kugou_native.read_object", side_effect=lambda *_: dict(row)):
+                    first = reader.read(42, media)
+                    self.assertIsNotNone(first)
+                    self.assertEqual((first["mode"], first["title"], first["artist"]), ("native", title, artist))
+                    tick[0] += .2
+                    row["position_ms"] += 200
+                    self.assertGreater(reader.read(42, media)["position_ms"], first["position_ms"])
+                    # A changed document must prove its own timings even while the old proof is cached.
+                    row["document"] = document + 0x1000
+                    self.assertIsNone(reader.read(42, media))
+                    self.assertEqual(reader.status, "identity_unverified")
+                    row["document"] = document
+                    # One differing timestamp invalidates the entire comparison.
+                    memory.put(data + 32, struct.pack("<i", rows[1][0] + 1))
+                    self.assertIsNone(reader.read(42, media))
+                    memory.put(data + 32, struct.pack("<i", rows[1][0]))
+                    # Missing artist can be filled only when the two sources agree on the title.
+                    row.update(title=title, artist="")
+                    self.assertEqual(reader.read(42, dict(media, artist=""))["artist"], artist)
+                    row["title"] = "Different song"
+                    self.assertIsNone(reader.read(42, dict(media, artist="")))
+
     def test_reader_rejects_other_song_and_freezes_buffering_without_disconnect(self):
         tick = [10.0]; reader = NativeLyricsReader(lambda: tick[0])
         reader.process = NS(pid=42);reader.objects = [(100, None)];reader.retry_at = 100
@@ -230,7 +278,7 @@ class NativeTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[1]
         for name in ("KUGOU.md","release/kugou-guide.txt"):
             text=(root/name).read_text(encoding="utf-8")
-            for phrase in ("kugou.4","原生歌词","最小化","接替酷狗桌面歌词","歌词时间范围","不承诺"):
+            for phrase in ("kugou.4","原生歌词","最小化","接替酷狗桌面歌词","歌词时间范围","完整时间区间","不承诺"):
                 self.assertIn(phrase,text)
 
     def test_failed_helper_restores_its_lease_even_after_qprocess_loses_pid(self):

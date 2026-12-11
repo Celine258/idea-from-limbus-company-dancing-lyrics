@@ -220,6 +220,7 @@ async def smtc_snapshot(manager):
 
 
 NATIVE_HINTS = {
+    "identity_unverified": "原生歌词与系统曲目信息存在差异，暂未通过本地歌词完整时间区间校验",
     "client_x86_unsupported": "此酷狗为 32 位，当前原生后台通道尚未适配",
     "module_unsupported": "此酷狗歌词模块架构尚未适配",
     "read_access_unavailable": "无法读取酷狗进程，请确认两者均以普通用户身份运行",
@@ -275,14 +276,15 @@ async def sample_channels(manager, native, windows, window=None):
     return snapshot, message, window
 
 
-async def reader(once=False, parent_pid=None):
+async def reader(once=False, parent_pid=None, cache_directory=None):
     import winrt.windows.foundation
     import winrt.windows.foundation.collections
     from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
     from kugou_native import NativeLyricsReader
     from kugou_windows import Windows, NativeVisibility, CommandPipe
     manager = window = None
-    windows, native, commands = Windows(), NativeLyricsReader(), CommandPipe()
+    directories = [cache_directory] if cache_directory else None
+    windows, native, commands = Windows(), NativeLyricsReader(directories=directories), CommandPipe()
     visibility = NativeVisibility(windows)
     visibility.close()  # Recover a window leased by a previous dead helper.
     try:
@@ -325,7 +327,8 @@ def run(once=False):
     if "--parent-pid" in sys.argv:
         index = sys.argv.index("--parent-pid")
         parent_pid = int(sys.argv[index + 1])
-    asyncio.run(reader(once, parent_pid))
+    cache_directory = sys.argv[sys.argv.index("--lyric-cache-dir") + 1] if "--lyric-cache-dir" in sys.argv else None
+    asyncio.run(reader(once, parent_pid, cache_directory))
     return 0
 
 

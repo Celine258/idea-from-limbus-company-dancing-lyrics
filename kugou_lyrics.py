@@ -24,6 +24,7 @@ class LyricResult:
     document: LyricDocument | None
     message: str
     source: str = ""
+    artist: str = ""
 
 
 def normalized(text):
@@ -121,14 +122,15 @@ def lyric_directories():
     return tuple(dict.fromkeys(p for p in roots if p.is_dir()))
 
 
-def local_lyrics(snapshot, directories=None, cancelled=lambda: False):
-    title = normalized(snapshot.title)
+def local_lyrics(snapshot, directories=None, cancelled=lambda: False, *, required_timings=None):
     artist = normalized(snapshot.artist)
     expected_hash = getattr(snapshot, "lyric_hash", "").casefold()
     titles = title_keys(snapshot.title)
     if getattr(snapshot, "native_title", ""):
         titles |= title_keys(snapshot.native_title)
-    matches, hash_matches = [], set()
+    valid_names = ({artist + value for value in titles} | {value + artist for value in titles}
+                   if artist else titles)
+    matches = []
     for folder in directories if directories is not None else lyric_directories():
         try:
             for index, path in enumerate(Path(folder).iterdir()):
@@ -137,37 +139,69 @@ def local_lyrics(snapshot, directories=None, cancelled=lambda: False):
                 if path.suffix.casefold() not in (".krc", ".lrc") or not path.is_file():
                     continue
                 stem = re.sub(r"[-_][0-9a-f]{32}(?:-\d+-[0-9a-f]+)?$", "", path.stem, flags=re.I)
-                valid_names = set(titles)
-                if artist:
-                    valid_names = {artist + value for value in titles} | {value + artist for value in titles}
                 parts = stem.split(" - ", 1)
                 alias_match = (len(parts) == 2 and bool(artist) and track_artists_match(
                                    parts[0], snapshot.artist, parts[1], snapshot.title)
                                and bool(title_keys(parts[1]) & titles))
                 hash_named = bool(expected_hash) and bool(re.search(
                     r"(?<![0-9a-f])" + re.escape(expected_hash) + r"(?![0-9a-f])", path.stem, re.I))
-                if (normalized(stem) in valid_names or alias_match or hash_named) and 0 < path.stat().st_size <= LIMIT:
-                    matches.append(path)
-                    if hash_named:
-                        hash_matches.add(path)
+                name = normalized(stem)
+                exact = name in valid_names or alias_match
+                title_named = any(name.endswith(value) for value in titles)
+                if not (exact or title_named or expected_hash):
+                    continue
+                info = path.stat()
+                if 0 < info.st_size <= LIMIT:
+                    priority = 0 if hash_named else 1 if exact else 2 if title_named else 3
+                    matches.append((priority, path.suffix.casefold() != ".krc", -info.st_mtime, path, exact))
         except OSError:
             continue
     # Never attach an arbitrary recent cache file to the currently playing song.
-    for path in sorted(matches, key=lambda p: (p not in hash_matches, p.suffix.casefold() != ".krc", -p.stat().st_mtime))[:8]:
+    remaining_bytes = 32 * 1024 * 1024
+    verified = None
+    for _, is_lrc, _, path, exact in sorted(matches, key=lambda row: row[:4])[:128]:
         if cancelled():
             return None
+        if not remaining_bytes:
+            break
+        if is_lrc and required_timings is not None:
+            continue
         try:
-            raw = path.read_bytes()
+            with path.open("rb") as stream:
+                raw = stream.read(min(LIMIT + 1, remaining_bytes))
+                remaining_bytes -= len(raw)
+                if len(raw) > LIMIT or (not remaining_bytes and stream.read(1)):
+                    continue
             text = decode_krc(raw) if path.suffix.casefold() == ".krc" else raw.decode("utf-8-sig")
             if expected_hash:
                 match = re.search(r"\[hash:([0-9a-f]{32})\]", text, re.I)
                 if match is None or match[1].casefold() != expected_hash:
                     continue
-            doc = parse_krc(text) if path.suffix.casefold() == ".krc" else parse_lrc(text)
-            return LyricResult(doc, "已同步酷狗本地歌词", "cache")
+            cache_artist = ""
+            if required_timings is not None or (not expected_hash and not exact):
+                title_tag = re.search(r"^\[ti:([^\r\n]*)\]", text, re.I | re.M)
+                artist_tag = re.search(r"^\[ar:([^\r\n]*)\]", text, re.I | re.M)
+                if (not title_tag or not artist_tag or not (title_keys(title_tag[1]) & titles)
+                        or not 0 < len(artist_tag[1].strip()) <= 1024 or "\x00" in artist_tag[1]):
+                    continue
+                if artist and not track_artists_match(artist_tag[1], snapshot.artist, title_tag[1], snapshot.title):
+                    continue
+                if not artist and required_timings is None:
+                    continue
+                cache_artist = artist_tag[1].strip()
+            doc = parse_lrc(text) if is_lrc else parse_krc(text)
+            if required_timings is None:
+                return LyricResult(doc, "已同步酷狗本地歌词", "cache")
+            timings = tuple((line.start_ms, line.end_ms - line.start_ms) for line in doc.lines)
+            if timings == required_timings:
+                if verified and not track_artists_match(cache_artist, verified.artist, snapshot.title, snapshot.title):
+                    return None  # Same title and timing can describe more than one credited artist.
+                verified = verified or LyricResult(doc, "已同步酷狗本地歌词", "cache", cache_artist)
+                if artist:
+                    return verified
         except (OSError, UnicodeError, ValueError, zlib.error):
             continue
-    return None
+    return verified
 
 
 def request_json(path, params, opener=None):

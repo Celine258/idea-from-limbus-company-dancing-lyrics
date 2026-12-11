@@ -131,7 +131,10 @@ class KugouPlayer(NeteasePlayer):
         self._pending = b""
         self._last_packet = self._clock()
         args = [] if getattr(sys, "frozen", False) else [str(resource_path("main.py"))]
-        self.process.start(sys.executable, args + ["--kugou-reader", "--parent-pid", str(os.getpid())])
+        args += ["--kugou-reader", "--parent-pid", str(os.getpid())]
+        if self._cache_directory:
+            args += ["--lyric-cache-dir", self._cache_directory]
+        self.process.start(sys.executable, args)
 
     def configure_native_replacement(self, enabled):
         self.replace_native = bool(enabled)
@@ -282,11 +285,14 @@ class KugouPlayer(NeteasePlayer):
     def configure_cache_directory(self, path):
         if path and not Path(path).is_dir():
             raise ValueError("歌词缓存目录不存在")
+        changed = self._cache_directory != path
         self._cache_directory = path
         self._cancel.set()
         self._generation += 1
         self._cache.clear()
         self.retry_lyrics()
+        if changed and self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()  # The next helper starts with the updated cache directory.
 
     def _poll(self):
         if self._closed:
